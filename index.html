@@ -43,6 +43,21 @@
     cursor: pointer;
   }
   button:hover { background: #1d4ed8; }
+  .btn-secondary-style {
+    background: #334155;
+    margin-right: 8px;
+  }
+  .btn-secondary-style:hover { background: #475569; }
+  .form-status {
+    display: inline-block;
+    background: #1e293b;
+    color: #93c5fd;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
 </style>
 </head>
 <body>
@@ -50,9 +65,12 @@
   <h2>AAAS Barcode Scanner</h2>
   <div class="hint">Arahkan kamera ke barcode/QR dokumen. Halaman ini otomatis mengirim hasil scan ke aplikasi AAAS.</div>
 
+  <div id="form-status" class="form-status">Form: memuat...</div>
+
   <div id="qr-reader"></div>
   <div id="status">Mengaktifkan kamera...</div>
 
+  <button id="btn-next-form" type="button" class="btn-secondary-style">Form Berikutnya &#9654;</button>
   <button id="btn-close" type="button">Tutup</button>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
@@ -74,6 +92,7 @@
      */
 
     const statusEl = document.getElementById('status');
+    const formStatusEl = document.getElementById('form-status');
     const html5Qrcode = new Html5Qrcode('qr-reader');
     let cameraActive = false;
 
@@ -81,6 +100,33 @@
       statusEl.textContent = text;
       statusEl.className = cls || '';
     }
+
+    function setFormStatus(formNumber) {
+      formStatusEl.textContent = formNumber ? ('Form Aktif: #' + formNumber) : 'Form: belum dimulai';
+    }
+
+    // Minta status Form terkini ke tab utama begitu halaman ini siap,
+    // supaya tampilan form number langsung sinkron sejak awal dibuka.
+    function notifyReadyToOpener() {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: 'AAAS_SCANNER_READY' }, '*');
+      }
+    }
+
+    // Menerima update Form Number dari tab utama (baik karena baru dibuka,
+    // baru menyimpan transaksi pertama, atau setelah klik Form Berikutnya).
+    window.addEventListener('message', function (event) {
+      if (!event.data) return;
+      if (event.data.type === 'AAAS_FORM_UPDATE') {
+        setFormStatus(event.data.formNumber);
+      }
+    });
+
+    document.getElementById('btn-next-form').addEventListener('click', function () {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: 'AAAS_REQUEST_NEXT_FORM' }, '*');
+      }
+    });
 
     function sendResultToOpener(decodedText) {
       if (window.opener && !window.opener.closed) {
@@ -111,6 +157,7 @@
     ).then(function () {
       cameraActive = true;
       setStatus('Kamera aktif - arahkan ke barcode/QR.');
+      notifyReadyToOpener();
     }).catch(function (err) {
       setStatus('Gagal membuka kamera: ' + err, 'err');
     });
